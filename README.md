@@ -45,8 +45,8 @@ Fits `autoreject.AutoReject` on MNE-Python epochs with candidate `n_interpolate`
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `n_interpolate` | string | `1,4,32` | Candidate values (comma-separated integers) for the number of channels to interpolate per epoch, tried during cross-validation. A value that cannot be parsed falls back to the default with a printed warning. |
-| `consensus` | string | 11 values from `0` to `1` | Candidate consensus fractions (comma-separated floats). Empty = 11 evenly spaced values between 0 and 1. A value that cannot be parsed falls back to the default with a printed warning. |
+| `n_interpolate` | string | `1,4,32` | Candidate values (comma-separated integers) for the number of channels to interpolate per epoch, tried during cross-validation. A value that cannot be parsed fails the App. |
+| `consensus` | string | 11 values from `0` to `1` | Candidate consensus fractions (comma-separated floats). Empty = 11 evenly spaced values between 0 and 1. A value that cannot be parsed fails the App. |
 | `cv` | number | `10` | Number of cross-validation folds. |
 | `picks` | string | none (inferred from the data) | Channel type to run on (e.g. `eeg`, `meg`). Empty = infer from the data. |
 | `thresh_method` | string | `bayesian_optimization` | Threshold search strategy: `bayesian_optimization` or `random_search`. |
@@ -99,11 +99,11 @@ You need [Singularity/Apptainer](https://apptainer.org/) (the App runs in `brain
 
 | key | type | default | description |
 |---|---|---|---|
-| `n_interpolate` | string (comma-separated integers) | `"1,4,32"` | Candidate values for the number of channels to interpolate per epoch, tried during cross-validation. A value that cannot be parsed falls back to the default with a printed warning. |
-| `consensus` | string (comma-separated floats) | 11 evenly spaced values from 0 to 1 | Candidate values for the fraction of channels that must agree an epoch is bad. If empty, defaults to 11 evenly spaced values between 0 and 1. A value that cannot be parsed falls back to the default with a printed warning. |
+| `n_interpolate` | string (comma-separated integers) | `"1,4,32"` | Candidate values for the number of channels to interpolate per epoch, tried during cross-validation. A value that cannot be parsed fails the App. |
+| `consensus` | string (comma-separated floats) | 11 evenly spaced values from 0 to 1 | Candidate values for the fraction of channels that must agree an epoch is bad. If empty, defaults to 11 evenly spaced values between 0 and 1. A value that cannot be parsed fails the App. |
 | `cv` | number | `10` | Number of cross-validation folds. |
 | `picks` | string | none (inferred from the data) | Channel type to run on (e.g. `eeg`, `meg`). If empty, autoreject infers channels from the data. |
-| `thresh_method` | string | `"bayesian_optimization"` | Threshold search strategy: `bayesian_optimization` or `random_search`. Any other value falls back to `bayesian_optimization` with a warning. |
+| `thresh_method` | string | `"bayesian_optimization"` | Threshold search strategy: `bayesian_optimization` or `random_search`. Any other value fails the App. |
 | `random_state` | number | none (unseeded) | Random seed for reproducibility. If empty, results will vary between runs. |
 | `n_jobs` | number | `1` | Number of parallel jobs for the cross-validated search. Should match the job's allocated CPU count (this App requests 8). |
 

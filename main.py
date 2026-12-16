@@ -44,6 +44,7 @@ from brainlife_utils import (
     create_product_json,
     add_info_to_product,
     add_image_to_product,
+    exit_with_error,
     require_config_keys
 )
 
@@ -64,29 +65,53 @@ print(f'Loaded {len(epochs)} epochs', flush=True)
 product_items = []
 
 # == PARSE PARAMETERS ==
-n_interpolate = [1, 4, 32]
-if config.get('n_interpolate') not in (None, '', 'None'):
-    try:
-        n_interpolate = [int(x.strip()) for x in str(config['n_interpolate']).split(',') if x.strip()]
-    except Exception as e:
-        print(f'Warning: Could not parse n_interpolate "{config["n_interpolate"]}", using default {n_interpolate}: {e}')
+# An invalid parameter fails the task: falling back to a default would run a
+# different cleaning than the one asked for, with nothing to show for it.
+def is_blank(value):
+    return value in (None, '', 'None')
 
-consensus = list(np.linspace(0, 1.0, 11))
-if config.get('consensus') not in (None, '', 'None'):
-    try:
-        consensus = [float(x.strip()) for x in str(config['consensus']).split(',') if x.strip()]
-    except Exception as e:
-        print(f'Warning: Could not parse consensus "{config["consensus"]}", using default: {e}')
 
-cv = int(config.get('cv') or 10)
+def parse_list(key, cast, default):
+    value = config.get(key)
+    if is_blank(value):
+        return default
+    try:
+        parsed = [cast(x.strip()) for x in str(value).split(',') if x.strip()]
+    except ValueError:
+        parsed = []
+    if not parsed:
+        exit_with_error(product_items,
+                        f"'{key}' must be a comma-separated list of {cast.__name__} values, got {value!r}.")
+    return parsed
+
+
+def parse_int(key, default, minimum):
+    value = config.get(key)
+    if is_blank(value):
+        return default
+    try:
+        number = int(str(value).strip())
+    except ValueError:
+        exit_with_error(product_items, f"'{key}' must be an integer, got {value!r}.")
+    if minimum is not None and number < minimum:
+        exit_with_error(product_items, f"'{key}' must be >= {minimum}, got {number}.")
+    return number
+
+
+n_interpolate = parse_list('n_interpolate', int, [1, 4, 32])
+if any(n < 1 for n in n_interpolate):
+    exit_with_error(product_items, f"'n_interpolate' values must be >= 1, got {n_interpolate}.")
+consensus = parse_list('consensus', float, list(np.linspace(0, 1.0, 11)))
+if any(not 0 <= c <= 1 for c in consensus):
+    exit_with_error(product_items, f"'consensus' values must be between 0 and 1, got {consensus}.")
+cv = parse_int('cv', 10, 2)
 picks = config.get('picks') or None
 thresh_method = config.get('thresh_method') or 'bayesian_optimization'
 if thresh_method not in ('bayesian_optimization', 'random_search'):
-    print(f'Warning: Unknown thresh_method "{thresh_method}", falling back to bayesian_optimization')
-    thresh_method = 'bayesian_optimization'
-random_state = config.get('random_state')
-random_state = int(random_state) if random_state not in (None, '', 'None') else None
-n_jobs = int(config.get('n_jobs') or 1)
+    exit_with_error(product_items,
+                    f"'thresh_method' must be 'bayesian_optimization' or 'random_search', got {thresh_method!r}.")
+random_state = parse_int('random_state', None, None)
+n_jobs = parse_int('n_jobs', 1, 1)
 
 add_info_to_product(
     product_items,
