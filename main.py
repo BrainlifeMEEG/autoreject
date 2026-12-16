@@ -171,7 +171,7 @@ report = mne.Report(title='Autoreject Report')
 report.add_epochs(epochs=epochs, title='Original Epochs')
 report.add_image(image=reject_log_path, title='Reject Log')
 report.add_epochs(epochs=epochs_clean, title='Cleaned Epochs')
-report.save(os.path.join('out_report', 'report.html'), overwrite=True, verbose=False)
+report.save(os.path.join('out_report', 'report.html'), overwrite=True, verbose=False, open_browser=False)
 
 # == CREATE PRODUCT.JSON ==
 add_image_to_product(product_items, name='Reject log', filepath=reject_log_path)
