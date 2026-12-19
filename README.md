@@ -1,7 +1,7 @@
 <h1 align="center">Automated Cleaning of MEG/EEG Epochs with Autoreject</h1>
 
 <p align="center">
-  Cleans epoched MEG/EEG data with autoreject, learning per-channel rejection thresholds by cross-validation to interpolate bad channels and drop bad epochs, and outputs the cleaned epochs, QC figures and an HTML report.
+  Cleans epoched MEG/EEG data with autoreject, either repairing bad channels and dropping bad epochs (local thresholds) or dropping epochs above learned global thresholds, and outputs the cleaned epochs, QC figures and an HTML report.
 </p>
 
 <p align="center">
@@ -14,14 +14,14 @@
 
 <!-- brainlife-app:begin (generated from the App manifest; edit the manifest, not this block) -->
 
-> **Cleans epoched MEG/EEG data with autoreject, learning per-channel rejection thresholds by cross-validation to interpolate bad channels and drop bad epochs, and outputs the cleaned epochs, QC figures and an HTML report.**
+> **Cleans epoched MEG/EEG data with autoreject, either repairing bad channels and dropping bad epochs (local thresholds) or dropping epochs above learned global thresholds, and outputs the cleaned epochs, QC figures and an HTML report.**
 
-Fits `autoreject.AutoReject` on MNE-Python epochs with candidate `n_interpolate` and `consensus` values (cross-validated, Bayesian optimization or random search) and applies it, interpolating repairable channels within epochs and dropping epochs with too many bad channels. It writes the cleaned epochs, a reject-log figure, before/after figures, a summary text file, an MNE HTML report and `product.json`. Use it after epoching as an automated alternative to fixed peak-to-peak rejection. It needs epochs with sensor positions (for interpolation); runs can take hours on large datasets.
+With `method` `local` (default), fits `autoreject.AutoReject` on MNE-Python epochs with candidate `n_interpolate` and `consensus` values (cross-validated, Bayesian optimization or random search) and applies it, interpolating repairable channels within epochs and dropping epochs with too many bad channels. With `method` `global`, learns one peak-to-peak threshold per channel type with `autoreject.get_rejection_threshold` (EOG included, so blink epochs are dropped) and drops every epoch that exceeds one, optionally judging only a time window (`reject_tmin`/`reject_tmax`); nothing is interpolated. It writes the cleaned epochs, a reject-log figure, before/after figures, a summary text file, an MNE HTML report and `product.json`. Use it after epoching as an automated alternative to fixed peak-to-peak rejection. The local method needs epochs with sensor positions (for interpolation) and can take hours on large datasets; the global method is fast.
 
 | | |
 |---|---|
 | **Inputs** | `neuro/meeg/mne/epochs` |
-| **Outputs** | `neuro/meeg/mne/epochs` · `generic/image/png` · `report/html` |
+| **Outputs** | `neuro/meeg/mne/epochs` · `report/html` |
 | **Container** | `brainlifemeeg/mne:1.12.1` |
 | **Resources** | 8 CPUs · 20 GB memory · 8 h walltime |
 | **Run it** | [doi.org/10.25663/brainlife.app.954](https://doi.org/10.25663/brainlife.app.954) |
@@ -36,22 +36,25 @@ Fits `autoreject.AutoReject` on MNE-Python epochs with candidate `n_interpolate`
 
 | Output | Datatype | Description |
 |---|---|---|
-| `out_dir` | `neuro/meeg/mne/epochs` | Cleaned epochs after autoreject (`meg-epo.fif`: bad epochs dropped, bad channels interpolated), tagged `autoreject`, plus `info.txt` summarizing the dropped epochs and interpolated channels. |
-| `out_figs` | `generic/image/png` | Reject-log visualization (`reject_log.png`) and before/after epoch images (`epochs_before.png`, `epochs_after.png`). |
-| `out_report` | `report/html` | HTML QC report (`report.html`) with the original epochs, the reject log and the cleaned epochs. |
+| `out_dir` | `neuro/meeg/mne/epochs` | Cleaned epochs (`meg-epo.fif`: bad epochs dropped; with `local`, bad channels also interpolated), tagged `autoreject`, plus `info.txt` summarizing the dropped epochs, interpolated channels and, with `global`, the thresholds. |
+| `out_figs` | — | Reject log (`local`) or drop log (`global`) as `reject_log.png`, and before/after epoch images (`epochs_before.png`, `epochs_after.png`); not archived, shown in `product.json`. |
+| `out_report` | `report/html` | HTML QC report (`report.html`) with the original epochs, the reject or drop log and the cleaned epochs. |
 
 <details>
-<summary><b>Parameters</b> (7)</summary>
+<summary><b>Parameters</b> (10)</summary>
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
+| `method` | string | `local` | `local`: per-channel thresholds, interpolation and epoch dropping (`AutoReject`). `global`: one peak-to-peak threshold per channel type (`get_rejection_threshold`), epochs above it dropped, nothing interpolated. Any other value fails the App. |
 | `n_interpolate` | string | `1,4,32` | Candidate values (comma-separated integers) for the number of channels to interpolate per epoch, tried during cross-validation. A value that cannot be parsed fails the App. |
 | `consensus` | string | 11 values from `0` to `1` | Candidate consensus fractions (comma-separated floats). Empty = 11 evenly spaced values between 0 and 1. A value that cannot be parsed fails the App. |
-| `cv` | number | `10` | Number of cross-validation folds. |
-| `picks` | string | none (inferred from the data) | Channel type to run on (e.g. `eeg`, `meg`). Empty = infer from the data. |
-| `thresh_method` | string | `bayesian_optimization` | Threshold search strategy: `bayesian_optimization` or `random_search`. |
+| `cv` | number | `10` (`local`), `5` (`global`) | Number of cross-validation folds. |
+| `picks` | string | none (all data channels) | `local`: channel type to run on (e.g. `eeg`, `meg`). `global`: comma-separated channel types to learn a threshold for, among `mag`, `grad`, `meg`, `eeg`, `eog`, `hbo`, `hbr`, `ecog`, `seeg`. Empty = every type present (`global` includes EOG). |
+| `thresh_method` | string | `bayesian_optimization` | Threshold search strategy: `bayesian_optimization` or `random_search` (`local` only; `global` always uses Bayesian optimization and fails with `random_search`). |
 | `random_state` | number | none (unseeded) | Random seed for reproducibility. Empty = results can vary between runs. |
-| `n_jobs` | number | `1` | Parallel jobs for the cross-validated search; should match the allocated CPUs (this App requests 8). |
+| `n_jobs` | number | `1` | Parallel jobs for the cross-validated search (`local` only); should match the allocated CPUs (this App requests 8). |
+| `reject_tmin` | number | epoch start | `global` only: start (s) of the window on which thresholds are learned and epochs judged. Must be empty with `local`. |
+| `reject_tmax` | number | epoch end | `global` only: end (s) of that window; an artifact after it does not drop the epoch. Must be empty with `local`. |
 
 </details>
 
@@ -79,13 +82,16 @@ You need [Singularity/Apptainer](https://apptainer.org/) (the App runs in `brain
    ```json
    {
        "epo": "/path/to/sub-01_task-example_epo.fif",
+       "method": "local",
        "n_interpolate": "1,4,32",
        "consensus": "",
        "cv": 10,
        "picks": "",
        "thresh_method": "bayesian_optimization",
        "random_state": 42,
-       "n_jobs": 8
+       "n_jobs": 8,
+       "reject_tmin": "",
+       "reject_tmax": ""
    }
    ```
 
@@ -99,13 +105,16 @@ You need [Singularity/Apptainer](https://apptainer.org/) (the App runs in `brain
 
 | key | type | default | description |
 |---|---|---|---|
+| `method` | string | `"local"` | `local`: `autoreject.AutoReject` (per-channel thresholds, interpolation, epoch dropping). `global`: `autoreject.get_rejection_threshold` (one peak-to-peak threshold per channel type; epochs above it are dropped, nothing is interpolated). Any other value fails the App. |
 | `n_interpolate` | string (comma-separated integers) | `"1,4,32"` | Candidate values for the number of channels to interpolate per epoch, tried during cross-validation. A value that cannot be parsed fails the App. |
 | `consensus` | string (comma-separated floats) | 11 evenly spaced values from 0 to 1 | Candidate values for the fraction of channels that must agree an epoch is bad. If empty, defaults to 11 evenly spaced values between 0 and 1. A value that cannot be parsed fails the App. |
-| `cv` | number | `10` | Number of cross-validation folds. |
-| `picks` | string | none (inferred from the data) | Channel type to run on (e.g. `eeg`, `meg`). If empty, autoreject infers channels from the data. |
-| `thresh_method` | string | `"bayesian_optimization"` | Threshold search strategy: `bayesian_optimization` or `random_search`. Any other value fails the App. |
+| `cv` | number | `10` (`local`), `5` (`global`) | Number of cross-validation folds. |
+| `picks` | string | none (all data channels) | `local`: channel type to run on (e.g. `eeg`, `meg`); if empty, autoreject infers channels from the data. `global`: comma-separated channel types to learn a threshold for (`mag`, `grad`, `meg`, `eeg`, `eog`, `hbo`, `hbr`, `ecog`, `seeg`); if empty, every type present, EOG included. A type absent from the data fails the App. |
+| `thresh_method` | string | `"bayesian_optimization"` | Threshold search strategy: `bayesian_optimization` or `random_search` (`local` only). Any other value fails the App, and so does `random_search` with `global`, which always uses Bayesian optimization. |
 | `random_state` | number | none (unseeded) | Random seed for reproducibility. If empty, results will vary between runs. |
-| `n_jobs` | number | `1` | Number of parallel jobs for the cross-validated search. Should match the job's allocated CPU count (this App requests 8). |
+| `n_jobs` | number | `1` | Number of parallel jobs for the cross-validated search (`local` only). Should match the job's allocated CPU count (this App requests 8). |
+| `reject_tmin` | number | epoch start | `global` only: start (s) of the window on which the thresholds are learned and each epoch is judged. Setting it with `local` fails the App. |
+| `reject_tmax` | number | epoch end | `global` only: end (s) of that window; an artifact after it does not drop the epoch. Setting it with `local` fails the App. |
 
 ## Local Testing
 
@@ -116,7 +125,9 @@ python main.py
 
 ## Technical Details
 
-`autoreject` fits a cross-validated model that learns, per channel type, how many channels can be interpolated within an epoch and how many bad channels are tolerated before the epoch is dropped outright, rather than relying on a single fixed peak-to-peak amplitude threshold. This App calls the [autoreject](https://autoreject.github.io/stable/index.html) package's `autoreject.AutoReject` to fit this model on MNE-Python epoched data and transform the epochs accordingly.
+`autoreject` fits a cross-validated model that learns, per channel type, how many channels can be interpolated within an epoch and how many bad channels are tolerated before the epoch is dropped outright, rather than relying on a single fixed peak-to-peak amplitude threshold. This App calls the [autoreject](https://autoreject.github.io/stable/index.html) package's `autoreject.AutoReject` to fit this model on MNE-Python epoched data and transform the epochs accordingly (`method` `local`).
+
+With `method` `global`, the App calls `autoreject.get_rejection_threshold` instead: for each channel type it learns, by cross-validated Bayesian optimization, the single peak-to-peak amplitude above which an epoch is rejected, then drops every epoch that exceeds the threshold of any channel type (`Epochs.drop_bad`). Each dropped epoch's drop log names the channels that exceeded it. When `reject_tmin`/`reject_tmax` are set, both the learning and the rejection use only that window of each epoch, so an artifact outside it (e.g. a blink after the interval of interest) keeps the epoch. Because the EOG channels get their own threshold, epochs with blinks are dropped rather than corrected. The learned thresholds are reported in `product.json` and `info.txt`.
 
 The fit prints timestamped progress to the job log. The cleaned epochs are written to `out_dir/meg-epo.fif` and reloaded with `mne.read_epochs` before the App exits successfully.
 
